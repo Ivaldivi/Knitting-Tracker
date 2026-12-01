@@ -3,19 +3,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in — Knit Log</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🧶%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="theme.css">
 <style>
-:root{--bg:#faf6f1;--card:#fff;--ink:#2b2226;--muted:#7a6d72;--accent:#8a3b5c;--accent-ink:#fff;--line:#e8dfd8;--warn:#b5651d;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d171a;--card:#2a2226;--ink:#f3eaee;--muted:#a898a0;--accent:#d57ba0;--accent-ink:#1d171a;--line:#3d3238;--warn:#e6a15c;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:24px 16px;display:flex;align-items:center;justify-content:center}
 .wrap{width:100%;max-width:400px}
-h1{margin:0 0 20px;font-size:1.5rem;text-align:center}
+h1{margin:0 0 20px;font-size:1.5rem;text-align:center;color:var(--purple)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
 input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 .btn{width:100%;padding:16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:600;font-size:1.05rem;cursor:pointer;margin-top:14px}
 .btn:disabled{opacity:.5}
-.err{background:var(--card);border-left:4px solid var(--warn);padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem;display:none}
+.err{background:var(--soft-purple);border-left:4px solid var(--orange);padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem;display:none}
 .muted{color:var(--muted);font-size:.85rem;text-align:center;margin-top:16px}
 </style></head>
 <body>
