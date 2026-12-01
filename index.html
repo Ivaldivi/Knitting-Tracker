@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Knit Log</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🧶%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#faf6f1;--card:#fff;--ink:#2b2226;--muted:#7a6d72;--accent:#8a3b5c;--accent-ink:#fff;--line:#e8dfd8;--warn:#b5651d;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d171a;--card:#2a2226;--ink:#f3eaee;--muted:#a898a0;--accent:#d57ba0;--accent-ink:#1d171a;--line:#3d3238;--warn:#e6a15c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d171a;--card:#2a2226;--ink:#f3eaee;--muted:#a898a0;--accent:#d57ba0;--accent-ink:#1d171a;--line:#3d3238;--warn:#e6a15c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+main,header,nav{max-width:640px;margin:0 auto;padding:0 16px}
+header{padding-top:16px;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:1.5rem}
+nav{display:flex;gap:6px;margin:12px auto}
+nav button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;cursor:pointer}
+nav button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+.btn{padding:11px 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.5}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.big{width:100%;padding:16px;font-size:1.1rem;margin-top:14px}
+.btn.stop{background:var(--warn)}
+.clock{font-size:3rem;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0}
+.muted{color:var(--muted);font-size:.9rem}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.badge{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.badge.auto{color:var(--warn);border-color:var(--warn)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;cursor:pointer}
+.th{position:relative}
+.x{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--warn);color:#fff;cursor:pointer}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px;z-index:20}
+.md{background:var(--bg);border-radius:16px;padding:16px;width:100%;max-width:520px;margin:auto}
+.md img.full{max-width:100%;border-radius:10px;display:block}
+.acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.note{background:var(--card);border-left:4px solid var(--warn);padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem}
+</style></head>
+<body>
+<header><h1>🧶 Knit Log</h1><button class="btn ghost" id="out" hidden>Sign out</button></header>
+<nav hidden><button data-t="timer">Timer</button><button data-t="log">Log</button><button data-t="projects">Projects</button></nav>
+<main><div id="msg"></div><div id="main"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ====== 1. Paste your Supabase values here (Project Settings -> API). The anon key is safe to publish; row level security protects your data. ======
+const SUPABASE_URL='https://ngyciufigoqffacfyvhl.supabase.co/rest/v1/', SUPABASE_ANON_KEY='sb_publishable_nGXjS0kQFsdXpuSruDqe1A_QYJG77DS';
+// =============================================================================================================================================
+
+const $=s=>document.querySelector(s);
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(k==='list')e.setAttribute(k,a[k]);else if(k in e)e[k]=a[k];else e.setAttribute(k,a[k])}c.flat().forEach(x=>x!=null&&e.append(x.nodeType?x:document.createTextNode(x)));return e};
+const configured=!SUPABASE_URL.startsWith('YOUR_');
+const sb=configured?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+let S={projects:[],sessions:[],timer:null,maxMin:120},urls={},UID=null,tab='timer',clockEl=null,stopping=false,tickId=null;
+
+let msgT;const toast=t=>{$('#msg').replaceChildren(h('div',{class:'note'},t));clearTimeout(msgT);msgT=setTimeout(()=>$('#msg').replaceChildren(),6000)};
+async function q(p){const{data,error}=await p;if(error){toast('Something went wrong: '+error.message);throw error}return data}
+
+const fmt=s=>{s=Math.max(0,Math.floor(s));const H=Math.floor(s/3600),M=Math.floor(s%3600/60),X=s%60;return H?`${H}:${String(M).padStart(2,'0')}:${String(X).padStart(2,'0')}`:`${M}:${String(X).padStart(2,'0')}`};
+const dur=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}m`};
+const dstr=t=>new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+const toLocal=t=>new Date(t-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+const proj=id=>S.projects.find(p=>p.id===id);
+const locs=()=>[...new Set(S.sessions.map(s=>s.location).filter(Boolean))];
+const locList=id=>h('datalist',{id},locs().map(l=>h('option',{value:l})));
+const go=t=>{tab=t;render()};
+
+// ---------- data ----------
+const toRow=s=>({id:s.id,user_id:UID,project_id:s.projectId,start_at:new Date(s.start).toISOString(),seconds:s.seconds,location:s.location||'',what:s.what||'',stopped_by:s.stoppedBy,photos:s.photos});
+async function signUrls(paths){const need=paths.filter(p=>!urls[p]);if(!need.length)return;const{data}=await sb.storage.from('photos').createSignedUrls(need,3600);(data||[]).forEach(d=>{if(d.signedUrl)urls[d.path]=d.signedUrl})}
+async function loadAll(){
+  const[p,s,a]=await Promise.all([q(sb.from('projects').select('*').order('created_at')),q(sb.from('sessions').select('*').order('start_at',{ascending:false})),q(sb.from('app_state').select('*').maybeSingle())]);
+  S.projects=p.map(x=>({id:x.id,name:x.name,yarn:x.yarn}));
+  S.sessions=s.map(x=>({id:x.id,projectId:x.project_id,start:Date.parse(x.start_at),seconds:x.seconds,location:x.location,what:x.what,photos:x.photos||[],stoppedBy:x.stopped_by}));
+  S.timer=a&&a.timer?a.timer:null;S.maxMin=a?a.max_min:120;urls={};
+  await signUrls(S.sessions.flatMap(x=>x.photos));}
+const saveState=()=>q(sb.from('app_state').upsert({user_id:UID,timer:S.timer,max_min:S.maxMin}));
+async function finish(by,end){const t=S.timer;if(!t)return null;
+  const s={id:t.id,projectId:t.projectId,start:t.start,seconds:Math.max(0,Math.round((end-t.start)/1000)),location:t.location,what:t.what,photos:[],stoppedBy:by};
+  S.timer=null;S.sessions.unshift(s);
+  await q(sb.from('sessions').upsert(toRow(s),{onConflict:'id',ignoreDuplicates:true}));await saveState();return s}
+async function tick(){const t=S.timer;if(!t||stopping)return;const el=Date.now()-t.start,max=S.maxMin*60000;
+  if(el>=max){stopping=true;try{const s=await finish('auto',t.start+max);render();if(s)openEdit(s.id,true)}catch(e){}stopping=false;return}
+  if(clockEl)clockEl.textContent=fmt(el/1000)}
+const shrink=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/jpeg',.8)};i.onerror=rej;i.src=r.result};r.onerror=rej;r.readAsDataURL(f)});
+
+// ---------- ui helpers ----------
+function modal(...kids){const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}},h('div',{class:'md'},kids));const close=()=>ov.remove();document.body.append(ov);return close}
+const lightbox=src=>{const c=modal(h('img',{class:'full',src}),h('div',{class:'acts'},h('button',{class:'btn ghost',onclick:()=>c()},'Close')))};
+const thumbs=ph=>h('div',{class:'thumbs'},ph.map(p=>urls[p]?h('img',{src:urls[p],alt:'Project photo',onclick:()=>lightbox(urls[p])}):null));
+
+// ---------- views ----------
+function timerView(){
+  const t=S.timer,root=h('div');
+  if(!S.projects.length){root.append(h('div',{class:'card'},h('p',{},'Add a project first so you can track time against it.'),h('button',{class:'btn',onclick:()=>go('projects')},'Add a project')));return root}
+  const sel=h('select',{disabled:!!t},S.projects.map(p=>h('option',{value:p.id,selected:t?t.projectId===p.id:false},p.name+(p.yarn?' — '+p.yarn:''))));
+  const what=h('input',{placeholder:'Left sleeve, heel flap…',value:t?t.what:'',disabled:!!t});
+  const loc=h('input',{placeholder:'Couch, train, café…',value:t?t.location:'',disabled:!!t,list:'locs'});
+  clockEl=h('div',{class:'clock'},fmt(t?(Date.now()-t.start)/1000:0));
+  const max=h('input',{type:'number',min:5,step:5,value:S.maxMin,onchange:async()=>{S.maxMin=Math.max(5,+max.value||120);max.value=S.maxMin;try{await saveState()}catch(e){}}});
+  const btn=t?h('button',{class:'btn big stop',onclick:async()=>{btn.disabled=true;try{const s=await finish('manual',Date.now());render();if(s)openEdit(s.id,false)}catch(e){btn.disabled=false}}},'Stop')
+   :h('button',{class:'btn big',onclick:async()=>{btn.disabled=true;S.timer={id:crypto.randomUUID(),start:Date.now(),projectId:sel.value,what:what.value.trim(),location:loc.value.trim()};try{await saveState()}catch(e){S.timer=null}render()}},'Start knitting');
+  root.append(h('div',{class:'card'},clockEl,h('label',{},'Project'),sel,h('label',{},'What are you working on?'),what,h('label',{},'Where are you?'),loc,locList('locs'),btn),
+    h('div',{class:'card'},h('label',{},'Auto-stop if I forget (minutes)'),max,h('p',{class:'muted'},'If the timer hits this limit it stops itself and the entry is marked “auto-stopped.” You can fix the duration afterward. The running timer syncs across your devices.')));
+  return root}
+
+function sessionCard(s){const p=proj(s.projectId);
+  return h('div',{class:'card'},
+    h('div',{class:'row'},h('strong',{},p?p.name:'Deleted project'),h('strong',{},dur(s.seconds))),
+    h('div',{class:'muted'},dstr(s.start)+' · '+new Date(s.start).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})),
+    p&&p.yarn?h('div',{class:'muted'},'Yarn: '+p.yarn):null,
+    s.what?h('div',{},s.what):null,
+    s.location?h('div',{class:'muted'},'📍 '+s.location):null,
+    s.photos.length?thumbs(s.photos):null,
+    h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'badge'+(s.stoppedBy==='auto'?' auto':'')},s.stoppedBy==='auto'?'Auto-stopped':'Stopped manually'),h('button',{class:'btn ghost',onclick:()=>openEdit(s.id,false)},'Edit')))}
+
+function logView(){
+  const ss=[...S.sessions].sort((a,b)=>b.start-a.start),root=h('div');
+  if(!ss.length)return h('div',{class:'card muted'},'No sessions yet. Start the timer and your knitting will show up here.');
+  root.append(h('div',{class:'card'},h('strong',{},dur(ss.reduce((n,s)=>n+s.seconds,0))+' total'),h('span',{class:'muted'},' across '+ss.length+' session'+(ss.length>1?'s':''))));
+  ss.forEach(s=>root.append(sessionCard(s)));return root}
+
+function projView(){
+  const root=h('div'),name=h('input',{placeholder:'Project name'}),yarn=h('input',{placeholder:'e.g. Malabrigo Rios, Colorway Azules'});
+  root.append(h('div',{class:'card'},h('strong',{},'New project'),h('label',{},'Name'),name,h('label',{},'Yarn'),yarn,
+    h('div',{class:'acts'},h('button',{class:'btn',onclick:async e=>{if(!name.value.trim())return;e.target.disabled=true;const p={id:crypto.randomUUID(),name:name.value.trim(),yarn:yarn.value.trim()};
+      try{await q(sb.from('projects').insert({id:p.id,user_id:UID,name:p.name,yarn:p.yarn}));S.projects.push(p)}catch(err){}render()}},'Add project'))));
+  S.projects.forEach(p=>{const mine=S.sessions.filter(s=>s.projectId===p.id),tot=mine.reduce((n,s)=>n+s.seconds,0);let armed=false;
+    const del=h('button',{class:'btn ghost',onclick:async()=>{if(!armed){armed=true;del.textContent='Tap again to delete'+(mine.length?` (and ${mine.length} session${mine.length>1?'s':''})`:'');return}
+      try{const ph=mine.flatMap(s=>s.photos);if(ph.length)await sb.storage.from('photos').remove(ph);await q(sb.from('projects').delete().eq('id',p.id));
+        S.projects=S.projects.filter(x=>x.id!==p.id);S.sessions=S.sessions.filter(s=>s.projectId!==p.id);if(S.timer&&S.timer.projectId===p.id){S.timer=null;await saveState()}}catch(e){}render()}},'Delete');
+    root.append(h('div',{class:'card'},h('div',{class:'row'},h('strong',{},p.name),h('strong',{},dur(tot))),p.yarn?h('div',{class:'muted'},'Yarn: '+p.yarn):null,h('div',{class:'muted'},mine.length+' session'+(mine.length===1?'':'s')),h('div',{class:'acts'},del)))});
+  return root}
+
+function openEdit(id,auto){
+  const s=S.sessions.find(x=>x.id===id);if(!s)return;
+  const items=s.photos.map(p=>({path:p,url:urls[p]}));
+  const sel=h('select',{},S.projects.map(p=>h('option',{value:p.id,selected:p.id===s.projectId},p.name)));
+  const start=h('input',{type:'datetime-local',value:toLocal(s.start)});
+  const mins=h('input',{type:'number',min:0,step:1,value:Math.round(s.seconds/60)});
+  const loc=h('input',{value:s.location||'',placeholder:'Couch, train, café…',list:'locs2'});
+  const what=h('input',{value:s.what||'',placeholder:'Left sleeve, heel flap…'});
+  const th=h('div',{class:'thumbs'});
+  const draw=()=>th.replaceChildren(...items.map((it,i)=>h('div',{class:'th'},h('img',{src:it.url,alt:'Photo'}),h('button',{class:'x',onclick:()=>{items.splice(i,1);draw()}},'×'))));
+  const file=h('input',{type:'file',accept:'image/*',multiple:true,onchange:async()=>{for(const f of file.files){try{const blob=await shrink(f);items.push({blob,url:URL.createObjectURL(blob)})}catch(e){}}file.value='';draw()}});
+  draw();let armed=false;
+  const del=h('button',{class:'btn ghost',onclick:async()=>{if(!armed){armed=true;del.textContent='Tap again to delete';return}
+    try{if(s.photos.length)await sb.storage.from('photos').remove(s.photos);await q(sb.from('sessions').delete().eq('id',id));S.sessions=S.sessions.filter(x=>x.id!==id)}catch(e){}close();render()}},'Delete');
+  const saveBtn=h('button',{class:'btn',onclick:async()=>{saveBtn.disabled=true;saveBtn.textContent='Saving…';
+    try{const keep=[];
+      for(const it of items){if(it.path)keep.push(it.path);else{const path=`${UID}/${s.id}/${crypto.randomUUID()}.jpg`;await q(sb.storage.from('photos').upload(path,it.blob,{contentType:'image/jpeg'}));keep.push(path)}}
+      const gone=s.photos.filter(p=>!keep.includes(p));if(gone.length)await sb.storage.from('photos').remove(gone);
+      const st=new Date(start.value).getTime()||s.start,sec=Math.max(0,Math.round((+mins.value||0)*60));
+      const upd={projectId:sel.value,what:what.value.trim(),location:loc.value.trim(),start:st,seconds:sec,photos:keep};
+      await q(sb.from('sessions').update({project_id:upd.projectId,what:upd.what,location:upd.location,start_at:new Date(st).toISOString(),seconds:sec,photos:keep}).eq('id',id));
+      Object.assign(s,upd);await signUrls(keep);close();render()}catch(e){saveBtn.disabled=false;saveBtn.textContent='Save'}}},'Save');
+  const close=modal(h('strong',{},auto?'Timer auto-stopped':'Save this session'),
+    auto?h('div',{class:'note'},`The timer ran into your ${S.maxMin}-minute limit and stopped itself. If you actually stopped earlier, adjust the minutes below.`):null,
+    h('label',{},'Project'),sel,h('label',{},'What I worked on'),what,h('label',{},'Where'),loc,locList('locs2'),
+    h('label',{},'Started'),start,h('label',{},'Minutes'),mins,h('label',{},'Photos'),file,th,
+    h('div',{class:'acts'},saveBtn,h('button',{class:'btn ghost',onclick:()=>close()},'Close'),del))}
+
+function render(){clockEl=null;$('#main').replaceChildren(tab==='timer'?timerView():tab==='log'?logView():projView());document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab))}
+
+// ---------- auth ----------
+function showLogin(){
+  clearInterval(tickId);$('nav').hidden=true;$('#out').hidden=true;
+  const em=h('input',{type:'email',autocomplete:'username',required:true}),pw=h('input',{type:'password',autocomplete:'current-password',required:true});
+  const go=async()=>{if(!em.value||!pw.value)return;btn.disabled=true;const{error}=await sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value});
+    if(error){toast('Sign-in failed: '+error.message);btn.disabled=false}else boot()};
+  const btn=h('button',{class:'btn big',onclick:go},'Sign in');pw.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+  $('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Sign in to your Knit Log'),h('label',{},'Email'),em,h('label',{},'Password'),pw,btn))}
+async function boot(){
+  const{data}=await sb.auth.getSession();if(!data.session)return showLogin();
+  UID=data.session.user.id;$('nav').hidden=false;$('#out').hidden=false;
+  try{await loadAll()}catch(e){}
+  render();clearInterval(tickId);tick();tickId=setInterval(tick,1000)}
+
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.t)));
+if(!configured){$('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Almost there'),h('p',{},'Open index.html and paste your Supabase project URL and anon key at the top of the script. The README walks through it.')))}
+else{
+  $('#out').addEventListener('click',async()=>{await sb.auth.signOut();UID=null;S={projects:[],sessions:[],timer:null,maxMin:120};urls={};showLogin()});
+  // Pick up changes made on another device whenever you come back to this tab.
+  document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&UID&&!document.querySelector('.ov')&&!stopping){try{await loadAll();render()}catch(e){}}});
+  boot();
+}
+</script></body></html>
