@@ -37,16 +37,16 @@ input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:
 .md img.full{max-width:100%;border-radius:10px;display:block}
 .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .note{background:var(--card);border-left:4px solid var(--warn);padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem}
+body.locked header,body.locked nav,body.locked main{display:none}
 </style></head>
-<body>
+<body class="locked">
 <header><h1>🧶 Knit Log</h1><button class="btn ghost" id="out" hidden>Sign out</button></header>
 <nav hidden><button data-t="timer">Timer</button><button data-t="log">Log</button><button data-t="projects">Projects</button></nav>
 <main><div id="msg"></div><div id="main"></div></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
-// ====== 1. Paste your Supabase values here (Project Settings -> API). The anon key is safe to publish; row level security protects your data. ======
-const SUPABASE_URL='https://ngyciufigoqffacfyvhl.supabase.co/rest/v1/', SUPABASE_ANON_KEY='sb_publishable_nGXjS0kQFsdXpuSruDqe1A_QYJG77DS';
-// =============================================================================================================================================
+const {SUPABASE_URL,SUPABASE_ANON_KEY}=window.KNIT_LOG_CONFIG||{};
 
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(k==='list')e.setAttribute(k,a[k]);else if(k in e)e[k]=a[k];else e.setAttribute(k,a[k])}c.flat().forEach(x=>x!=null&&e.append(x.nodeType?x:document.createTextNode(x)));return e};
@@ -164,23 +164,20 @@ function openEdit(id,auto){
 function render(){clockEl=null;$('#main').replaceChildren(tab==='timer'?timerView():tab==='log'?logView():projView());document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab))}
 
 // ---------- auth ----------
-function showLogin(){
-  clearInterval(tickId);$('nav').hidden=true;$('#out').hidden=true;
-  const em=h('input',{type:'email',autocomplete:'username',required:true}),pw=h('input',{type:'password',autocomplete:'current-password',required:true});
-  const go=async()=>{if(!em.value||!pw.value)return;btn.disabled=true;const{error}=await sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value});
-    if(error){toast('Sign-in failed: '+error.message);btn.disabled=false}else boot()};
-  const btn=h('button',{class:'btn big',onclick:go},'Sign in');pw.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
-  $('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Sign in to your Knit Log'),h('label',{},'Email'),em,h('label',{},'Password'),pw,btn))}
+function goLogin(){location.href='login.html?next='+encodeURIComponent(location.pathname+location.search)}
 async function boot(){
-  const{data}=await sb.auth.getSession();if(!data.session)return showLogin();
+  const{data}=await sb.auth.getSession();if(!data.session)return goLogin();
+  document.body.classList.remove('locked');
   UID=data.session.user.id;$('nav').hidden=false;$('#out').hidden=false;
   try{await loadAll()}catch(e){}
   render();clearInterval(tickId);tick();tickId=setInterval(tick,1000)}
 
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.t)));
-if(!configured){$('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Almost there'),h('p',{},'Open index.html and paste your Supabase project URL and anon key at the top of the script. The README walks through it.')))}
+if(!configured){document.body.classList.remove('locked');$('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Almost there'),h('p',{},'Set your Supabase project URL and publishable key in config.js. See the README.')))}
+else if(new URL(SUPABASE_URL).pathname!=='/'){document.body.classList.remove('locked');$('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Wrong Supabase URL'),h('p',{},'Use the project URL only (https://….supabase.co), not the Data API URL that ends in /rest/v1/.')))}
 else{
-  $('#out').addEventListener('click',async()=>{await sb.auth.signOut();UID=null;S={projects:[],sessions:[],timer:null,maxMin:120};urls={};showLogin()});
+  sb.auth.onAuthStateChange((_ev,session)=>{if(!session&&UID){UID=null;clearInterval(tickId);goLogin()}});
+  $('#out').addEventListener('click',async()=>{await sb.auth.signOut();UID=null;S={projects:[],sessions:[],timer:null,maxMin:120};urls={};goLogin()});
   // Pick up changes made on another device whenever you come back to this tab.
   document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&UID&&!document.querySelector('.ov')&&!stopping){try{await loadAll();render()}catch(e){}}});
   boot();

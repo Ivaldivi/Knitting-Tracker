@@ -1,6 +1,14 @@
 # 🧶 Knit Log
 
-A personal knitting tracker: timer with auto-stop, yarn, location, notes and photos per session. Syncs across devices and requires a login. One static page (`index.html`) hosted on GitHub Pages, with [Supabase](https://supabase.com) for login, database and photo storage.
+A personal knitting tracker: timer with auto-stop, yarn, location, notes and photos per session. Syncs across devices and requires a login. Static pages on GitHub Pages, with [Supabase](https://supabase.com) for login, database and photo storage.
+
+## Setup
+
+1. Run `schema.sql` once in the Supabase SQL Editor (tables, storage bucket, RLS).
+2. Create your user under **Authentication → Users**, then disable **Allow new users to sign up**.
+3. Edit **`config.js`**: set `SUPABASE_URL` to the **Project URL** (`https://<ref>.supabase.co` only) and `SUPABASE_ANON_KEY` (publishable key) from **Project Settings → API**.  
+   **Common auth error:** pasting the Data API URL that ends in `/rest/v1/` makes sign-in fail with *Invalid path specified in request URL* — use the project URL without any path.
+4. Deploy `index.html`, `login.html`, `config.js`, and `README.md` to GitHub Pages. Visiting the app sends you to `login.html` first; timer, log, and projects load only after sign-in.
 
 ## Notes: 
 - Open the site on your phone and use **Add to Home Screen** for an app-like icon.
