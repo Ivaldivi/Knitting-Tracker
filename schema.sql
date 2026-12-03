@@ -5,6 +5,9 @@ create table projects (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   name text not null,
   yarn text not null default '',
+  pattern_size text not null default '',
+  yarn_color text not null default '',
+  lot_number text not null default '',
   created_at timestamptz not null default now()
 );
 
