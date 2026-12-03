@@ -1,0 +1,19 @@
+/* Palette: #4d9de0 #3bb273 #fd5200 #f9c846 #7768ae */
+:root{
+  --blue:#4d9de0;--green:#3bb273;--orange:#fd5200;--yellow:#f9c846;--purple:#7768ae;
+  --bg:#eef5fc;--card:#fff;--ink:#152433;--muted:#5a4f7a;--accent:var(--blue);--accent-ink:#fff;
+  --go:var(--green);--line:#c5d9ed;--warn:var(--orange);--note:var(--yellow);--soft-purple:#ebe8f4;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121820;--card:#1a2430;--ink:#e8f0fa;--muted:#b8b0d4;--accent:#6eb5e8;--accent-ink:#0d1218;
+    --go:#4bc985;--line:#2d3d52;--warn:#ff6b33;--note:#ffd96a;--soft-purple:#252035;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121820;--card:#1a2430;--ink:#e8f0fa;--muted:#b8b0d4;--accent:#6eb5e8;--accent-ink:#0d1218;
+  --go:#4bc985;--line:#2d3d52;--warn:#ff6b33;--note:#ffd96a;--soft-purple:#252035;
+  color-scheme:dark;
+}

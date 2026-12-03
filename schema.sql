@@ -5,6 +5,10 @@ create table projects (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   name text not null,
   yarn text not null default '',
+  pattern_size text not null default '',
+  yarn_color text not null default '',
+  lot_number text not null default '',
+  pattern_pdf text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -35,6 +39,13 @@ alter table app_state enable row level security;
 create policy "own rows" on projects  for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own rows" on sessions  for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own rows" on app_state for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Let signed-in users (and the service role) reach these tables through the Data API.
+-- Without this, PostgREST returns: permission denied for table projects (42501).
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.projects  to authenticated, service_role;
+grant select, insert, update, delete on table public.sessions  to authenticated, service_role;
+grant select, insert, update, delete on table public.app_state to authenticated, service_role;
 
 -- Private photo bucket; files live under <your user id>/...
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false)
