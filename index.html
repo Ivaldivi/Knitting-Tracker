@@ -33,7 +33,9 @@ input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:
 .x{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--warn);color:#fff;cursor:pointer}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px;z-index:20}
 .md{background:var(--bg);border-radius:16px;padding:16px;width:100%;max-width:520px;margin:auto}
+.md.wide{max-width:min(96vw,920px)}
 .md img.full{max-width:100%;border-radius:10px;display:block}
+.pdf{width:100%;height:min(75vh,720px);border:0;border-radius:10px;background:#fff;margin-top:8px}
 .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .note{background:var(--soft-purple);border-left:4px solid var(--note);padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem}
 body.locked header,body.locked nav,body.locked main{display:none}
@@ -61,7 +63,9 @@ const dur=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)}h ${m%60
 const dstr=t=>new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
 const toLocal=t=>new Date(t-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
 const proj=id=>S.projects.find(p=>p.id===id);
-const projFromRow=x=>({id:x.id,name:x.name,yarn:x.yarn||'',patternSize:x.pattern_size||'',yarnColor:x.yarn_color||'',lotNumber:x.lot_number||''});
+const projFromRow=x=>({id:x.id,name:x.name,yarn:x.yarn||'',patternSize:x.pattern_size||'',yarnColor:x.yarn_color||'',lotNumber:x.lot_number||'',patternPdf:x.pattern_pdf||''});
+const patternPath=id=>`${UID}/patterns/${id}.pdf`;
+const isPdf=f=>f&&(f.type==='application/pdf'||/\.pdf$/i.test(f.name));
 const projToRow=p=>({name:p.name,yarn:p.yarn,pattern_size:p.patternSize,yarn_color:p.yarnColor,lot_number:p.lotNumber});
 const projDetailLines=p=>{if(!p)return[];const L=[];if(p.yarn)L.push('Yarn: '+p.yarn);if(p.yarnColor)L.push('Color: '+p.yarnColor);if(p.lotNumber)L.push('Lot #: '+p.lotNumber);if(p.patternSize)L.push('Size: '+p.patternSize);return L};
 const locs=()=>[...new Set(S.sessions.map(s=>s.location).filter(Boolean))];
@@ -71,6 +75,9 @@ const go=t=>{tab=t;render()};
 // ---------- data ----------
 const toRow=s=>({id:s.id,user_id:UID,project_id:s.projectId,start_at:new Date(s.start).toISOString(),seconds:s.seconds,location:s.location||'',what:s.what||'',stopped_by:s.stoppedBy,photos:s.photos});
 async function signUrls(paths){const need=paths.filter(p=>!urls[p]);if(!need.length)return;const{data}=await sb.storage.from('photos').createSignedUrls(need,3600);(data||[]).forEach(d=>{if(d.signedUrl)urls[d.path]=d.signedUrl})}
+async function signPattern(path){if(!path)return null;if(urls[path])return urls[path];const{data}=await sb.storage.from('photos').createSignedUrl(path,3600);if(data?.signedUrl)urls[path]=data.signedUrl;return urls[path]||null}
+async function uploadPattern(projectId,file){if(!isPdf(file)){toast('Pattern must be a PDF file');return null}const path=patternPath(projectId);await q(sb.storage.from('photos').upload(path,file,{contentType:'application/pdf',upsert:true}));return path}
+async function deletePattern(path){if(path)try{await sb.storage.from('photos').remove([path])}catch(e){}}
 async function loadAll(){
   const[p,s,a]=await Promise.all([q(sb.from('projects').select('*').order('created_at')),q(sb.from('sessions').select('*').order('start_at',{ascending:false})),q(sb.from('app_state').select('*').maybeSingle())]);
   S.projects=p.map(projFromRow);
@@ -90,6 +97,9 @@ const shrink=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{c
 // ---------- ui helpers ----------
 function modal(...kids){const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}},h('div',{class:'md'},kids));const close=()=>ov.remove();document.body.append(ov);return close}
 const lightbox=src=>{const c=modal(h('img',{class:'full',src}),h('div',{class:'acts'},h('button',{class:'btn ghost',onclick:()=>c()},'Close')))};
+async function openPatternPdf(projectId){const p=proj(projectId);if(!p?.patternPdf)return;const url=await signPattern(p.patternPdf);if(!url){toast('Could not load pattern PDF');return}
+  const close=()=>ov.remove();const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}},h('div',{class:'md wide'},h('strong',{},p.name+' — pattern'),h('iframe',{class:'pdf',src:url,title:'Pattern PDF'}),
+    h('div',{class:'acts'},h('a',{class:'btn ghost',href:url,target:'_blank',rel:'noopener'},'Open in new tab'),h('button',{class:'btn ghost',onclick:close},'Close')));document.body.append(ov)}
 const thumbs=ph=>h('div',{class:'thumbs'},ph.map(p=>urls[p]?h('img',{src:urls[p],alt:'Project photo',onclick:()=>lightbox(urls[p])}):null));
 
 // ---------- views ----------
@@ -101,9 +111,12 @@ function timerView(){
   const loc=h('input',{placeholder:'Couch, train, café…',value:t?t.location:'',disabled:!!t,list:'locs'});
   clockEl=h('div',{class:'clock'},fmt(t?(Date.now()-t.start)/1000:0));
   const max=h('input',{type:'number',min:5,step:5,value:S.maxMin,onchange:async()=>{S.maxMin=Math.max(5,+max.value||120);max.value=S.maxMin;try{await saveState()}catch(e){}}});
+  const startKnit=async()=>{btn.disabled=true;const pid=sel.value;S.timer={id:crypto.randomUUID(),start:Date.now(),projectId:pid,what:what.value.trim(),location:loc.value.trim()};
+    try{await saveState();render();const px=proj(pid);if(px?.patternPdf)await openPatternPdf(pid)}catch(e){S.timer=null;render()}};
   const btn=t?h('button',{class:'btn big stop',onclick:async()=>{btn.disabled=true;try{const s=await finish('manual',Date.now());render();if(s)openEdit(s.id,false)}catch(e){btn.disabled=false}}},'Stop')
-   :h('button',{class:'btn big',onclick:async()=>{btn.disabled=true;S.timer={id:crypto.randomUUID(),start:Date.now(),projectId:sel.value,what:what.value.trim(),location:loc.value.trim()};try{await saveState()}catch(e){S.timer=null}render()}},'Start knitting');
-  root.append(h('div',{class:'card'},clockEl,h('label',{},'Project'),sel,h('label',{},'What are you working on?'),what,h('label',{},'Where are you?'),loc,locList('locs'),btn),
+   :h('button',{class:'btn big',onclick:startKnit},'Start knitting');
+  const patBtn=t&&proj(t.projectId)?.patternPdf?h('div',{class:'acts'},h('button',{class:'btn ghost',onclick:()=>openPatternPdf(t.projectId)},'View pattern PDF')):null;
+  root.append(h('div',{class:'card'},clockEl,h('label',{},'Project'),sel,h('label',{},'What are you working on?'),what,h('label',{},'Where are you?'),loc,locList('locs'),btn,patBtn),
     h('div',{class:'card'},h('label',{},'Auto-stop if I forget (minutes)'),max,h('p',{class:'muted'},'If the timer hits this limit it stops itself and the entry is marked “auto-stopped.” You can fix the duration afterward. The running timer syncs across your devices.')));
   return root}
 
@@ -127,26 +140,35 @@ function openProjEdit(id){
   const p=proj(id);if(!p)return;
   const name=h('input',{value:p.name}),yarn=h('input',{value:p.yarn,placeholder:'Brand / line, e.g. Malabrigo Rios'}),
     yarnColor=h('input',{value:p.yarnColor,placeholder:'Colorway or dye lot name'}),lot=h('input',{value:p.lotNumber,placeholder:'12345'}),
-    size=h('input',{value:p.patternSize,placeholder:'e.g. Medium, 40″ chest'});
-  const saveBtn=h('button',{class:'btn',onclick:async()=>{if(!name.value.trim())return;saveBtn.disabled=true;
+    size=h('input',{value:p.patternSize,placeholder:'e.g. Medium, 40″ chest'}),pdfIn=h('input',{type:'file',accept:'application/pdf,.pdf'});
+  const pdfNote=h('p',{class:'muted'},p.patternPdf?'A pattern PDF is saved for this project. Upload a new file to replace it.':'No pattern PDF yet.');
+  const saveBtn=h('button',{class:'btn',onclick:async()=>{if(!name.value.trim())return;saveBtn.disabled=true;saveBtn.textContent='Saving…';
     const upd={name:name.value.trim(),yarn:yarn.value.trim(),patternSize:size.value.trim(),yarnColor:yarnColor.value.trim(),lotNumber:lot.value.trim()};
-    try{await q(sb.from('projects').update(projToRow(upd)).eq('id',id));Object.assign(p,upd);close();render()}catch(e){saveBtn.disabled=false}}},'Save');
-  const close=modal(h('strong',{},'Edit project'),h('label',{},'Name'),name,h('label',{},'Yarn'),yarn,h('label',{},'Yarn color'),yarnColor,h('label',{},'Lot #'),lot,h('label',{},'Pattern size'),size,h('div',{class:'acts'},saveBtn,h('button',{class:'btn ghost',onclick:()=>close()},'Close')));
+    try{
+      if(pdfIn.files[0]){const path=await uploadPattern(id,pdfIn.files[0]);if(path){const old=p.patternPdf;if(old&&old!==path)await deletePattern(old);await q(sb.from('projects').update({pattern_pdf:path}).eq('id',id));p.patternPdf=path;delete urls[path]}}
+      await q(sb.from('projects').update(projToRow(upd)).eq('id',id));Object.assign(p,upd);close();render()}catch(e){saveBtn.disabled=false;saveBtn.textContent='Save'}}},'Save');
+  const acts=[saveBtn];if(p.patternPdf)acts.push(h('button',{class:'btn ghost',onclick:()=>openPatternPdf(id)},'View PDF'),h('button',{class:'btn ghost',onclick:async()=>{try{await deletePattern(p.patternPdf);await q(sb.from('projects').update({pattern_pdf:''}).eq('id',id));delete urls[p.patternPdf];p.patternPdf='';pdfNote.textContent='No pattern PDF yet.'}catch(e){}}},'Remove PDF'));
+  acts.push(h('button',{class:'btn ghost',onclick:()=>close()},'Close'));
+  const close=modal(h('strong',{},'Edit project'),h('label',{},'Name'),name,h('label',{},'Yarn'),yarn,h('label',{},'Yarn color'),yarnColor,h('label',{},'Lot #'),lot,h('label',{},'Pattern size'),size,h('label',{},'Pattern PDF'),pdfNote,pdfIn,h('div',{class:'acts'},...acts));
 }
 function projView(){
   const root=h('div'),name=h('input',{placeholder:'Project name'}),yarn=h('input',{placeholder:'Brand / line, e.g. Malabrigo Rios'}),
-    yarnColor=h('input',{placeholder:'Colorway or dye lot name'}),lot=h('input',{placeholder:'12345'}),size=h('input',{placeholder:'e.g. Medium, 40″ chest'});
-  root.append(h('div',{class:'card'},h('strong',{},'New project'),h('label',{},'Name'),name,h('label',{},'Yarn'),yarn,h('label',{},'Yarn color'),yarnColor,h('label',{},'Lot #'),lot,h('label',{},'Pattern size'),size,
+    yarnColor=h('input',{placeholder:'Colorway or dye lot name'}),lot=h('input',{placeholder:'12345'}),size=h('input',{placeholder:'e.g. Medium, 40″ chest'}),
+    pdfIn=h('input',{type:'file',accept:'application/pdf,.pdf'});
+  root.append(h('div',{class:'card'},h('strong',{},'New project'),h('label',{},'Name'),name,h('label',{},'Yarn'),yarn,h('label',{},'Yarn color'),yarnColor,h('label',{},'Lot #'),lot,h('label',{},'Pattern size'),size,h('label',{},'Pattern PDF'),pdfIn,
     h('div',{class:'acts'},h('button',{class:'btn',onclick:async e=>{if(!name.value.trim())return;e.target.disabled=true;
-      const p={id:crypto.randomUUID(),name:name.value.trim(),yarn:yarn.value.trim(),patternSize:size.value.trim(),yarnColor:yarnColor.value.trim(),lotNumber:lot.value.trim()};
-      try{await q(sb.from('projects').insert({id:p.id,user_id:UID,...projToRow(p)}));S.projects.push(p)}catch(err){}render()}},'Add project'))));
+      const p={id:crypto.randomUUID(),name:name.value.trim(),yarn:yarn.value.trim(),patternSize:size.value.trim(),yarnColor:yarnColor.value.trim(),lotNumber:lot.value.trim(),patternPdf:''};
+      try{let pattern_pdf='';if(pdfIn.files[0]){pattern_pdf=await uploadPattern(p.id,pdfIn.files[0])||''}p.patternPdf=pattern_pdf;
+        await q(sb.from('projects').insert({id:p.id,user_id:UID,...projToRow(p),pattern_pdf}));S.projects.push(p);pdfIn.value=''}catch(err){}render()}},'Add project'))));
   S.projects.forEach(p=>{const mine=S.sessions.filter(s=>s.projectId===p.id),tot=mine.reduce((n,s)=>n+s.seconds,0);let armed=false;
     const del=h('button',{class:'btn ghost',onclick:async()=>{if(!armed){armed=true;del.textContent='Tap again to delete'+(mine.length?` (and ${mine.length} session${mine.length>1?'s':''})`:'');return}
-      try{const ph=mine.flatMap(s=>s.photos);if(ph.length)await sb.storage.from('photos').remove(ph);await q(sb.from('projects').delete().eq('id',p.id));
+      try{const ph=mine.flatMap(s=>s.photos);if(ph.length)await sb.storage.from('photos').remove(ph);if(p.patternPdf)await deletePattern(p.patternPdf);await q(sb.from('projects').delete().eq('id',p.id));
         S.projects=S.projects.filter(x=>x.id!==p.id);S.sessions=S.sessions.filter(s=>s.projectId!==p.id);if(S.timer&&S.timer.projectId===p.id){S.timer=null;await saveState()}}catch(e){}render()}},'Delete');
     const details=projDetailLines(p).map(t=>h('div',{class:'muted'},t));
-    root.append(h('div',{class:'card'},h('div',{class:'row'},h('strong',{},p.name),h('strong',{},dur(tot))),...details,h('div',{class:'muted'},mine.length+' session'+(mine.length===1?'':'s')),
-      h('div',{class:'acts'},h('button',{class:'btn ghost',onclick:()=>openProjEdit(p.id)},'Edit'),del)))});
+    const pat=p.patternPdf?h('div',{class:'muted'},'📄 Pattern PDF attached'):null;
+    const viewPat=p.patternPdf?h('button',{class:'btn ghost',onclick:()=>openPatternPdf(p.id)},'View pattern'):null;
+    root.append(h('div',{class:'card'},h('div',{class:'row'},h('strong',{},p.name),h('strong',{},dur(tot))),...details,pat,h('div',{class:'muted'},mine.length+' session'+(mine.length===1?'':'s')),
+      h('div',{class:'acts'},viewPat,h('button',{class:'btn ghost',onclick:()=>openProjEdit(p.id)},'Edit'),del)))});
   return root}
 
 function openEdit(id,auto){
