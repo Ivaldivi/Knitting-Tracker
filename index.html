@@ -39,19 +39,22 @@ input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:
 .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .note{background:var(--soft-purple);border-left:4px solid var(--note);padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem}
 body.locked header,body.locked nav,body.locked main{display:none}
+#boot-err{max-width:640px;margin:24px auto;padding:0 16px}
 </style></head>
 <body class="locked">
 <header><h1>🧶 Knit Log</h1><button class="btn ghost" id="out" hidden>Sign out</button></header>
 <nav hidden><button data-t="timer">Timer</button><button data-t="log">Log</button><button data-t="projects">Projects</button></nav>
+<div id="boot-err" hidden></div>
 <main><div id="msg"></div><div id="main"></div></main>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
+try{
 const {SUPABASE_URL,SUPABASE_ANON_KEY}=window.KNIT_LOG_CONFIG||{};
 
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(k==='list')e.setAttribute(k,a[k]);else if(k in e)e[k]=a[k];else e.setAttribute(k,a[k])}c.flat().forEach(x=>x!=null&&e.append(x.nodeType?x:document.createTextNode(x)));return e};
-const configured=!SUPABASE_URL.startsWith('YOUR_');
+const configured=!!(SUPABASE_URL&&SUPABASE_ANON_KEY&&!String(SUPABASE_URL).startsWith('YOUR_')&&!String(SUPABASE_ANON_KEY).startsWith('YOUR_'));
 const sb=configured?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 let S={projects:[],sessions:[],timer:null,maxMin:120},urls={},UID=null,tab='timer',clockEl=null,stopping=false,tickId=null;
 
@@ -98,8 +101,11 @@ const shrink=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{c
 function modal(...kids){const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}},h('div',{class:'md'},kids));const close=()=>ov.remove();document.body.append(ov);return close}
 const lightbox=src=>{const c=modal(h('img',{class:'full',src}),h('div',{class:'acts'},h('button',{class:'btn ghost',onclick:()=>c()},'Close')))};
 async function openPatternPdf(projectId){const p=proj(projectId);if(!p?.patternPdf)return;const url=await signPattern(p.patternPdf);if(!url){toast('Could not load pattern PDF');return}
-  const close=()=>ov.remove();const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}},h('div',{class:'md wide'},h('strong',{},p.name+' — pattern'),h('iframe',{class:'pdf',src:url,title:'Pattern PDF'}),
-    h('div',{class:'acts'},h('a',{class:'btn ghost',href:url,target:'_blank',rel:'noopener'},'Open in new tab'),h('button',{class:'btn ghost',onclick:close},'Close')));document.body.append(ov)}
+  const close=()=>ov.remove();
+  const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}},
+    h('div',{class:'md wide'},h('strong',{},p.name+' — pattern'),h('iframe',{class:'pdf',src:url,title:'Pattern PDF'}),
+      h('div',{class:'acts'},h('a',{class:'btn ghost',href:url,target:'_blank',rel:'noopener'},'Open in new tab'),h('button',{class:'btn ghost',onclick:close},'Close'))));
+  document.body.append(ov)}
 const thumbs=ph=>h('div',{class:'thumbs'},ph.map(p=>urls[p]?h('img',{src:urls[p],alt:'Project photo',onclick:()=>lightbox(urls[p])}):null));
 
 // ---------- views ----------
@@ -211,6 +217,7 @@ async function boot(){
   render();clearInterval(tickId);tick();tickId=setInterval(tick,1000)}
 
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.t)));
+const bootFail=m=>{document.body.classList.remove('locked');const el=$('#boot-err');el.hidden=false;el.replaceChildren(h('div',{class:'card'},h('strong',{},'App did not load'),h('p',{},m)))};
 if(!configured){document.body.classList.remove('locked');$('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Almost there'),h('p',{},'Set your Supabase project URL and publishable key in config.js. See the README.')))}
 else if(new URL(SUPABASE_URL).pathname!=='/'){document.body.classList.remove('locked');$('#main').replaceChildren(h('div',{class:'card'},h('strong',{},'Wrong Supabase URL'),h('p',{},'Use the project URL only (https://….supabase.co), not the Data API URL that ends in /rest/v1/.')))}
 else{
@@ -218,6 +225,7 @@ else{
   $('#out').addEventListener('click',async()=>{await sb.auth.signOut();UID=null;S={projects:[],sessions:[],timer:null,maxMin:120};urls={};goLogin()});
   // Pick up changes made on another device whenever you come back to this tab.
   document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&UID&&!document.querySelector('.ov')&&!stopping){try{await loadAll();render()}catch(e){}}});
-  boot();
+  boot().catch(()=>bootFail('Could not finish sign-in setup. Check your connection and refresh.'));
 }
+}catch(e){document.body.classList.remove('locked');const el=document.getElementById('boot-err');if(el){el.hidden=false;el.innerHTML='<div class="card"><strong>App did not load</strong><p>Hard refresh the page (or clear cache). If it keeps happening, check the browser console.</p></div>'}}
 </script></body></html>
